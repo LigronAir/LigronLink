@@ -116,6 +116,9 @@ export async function ligronTailBootstrap(request, env) {
         const body = await request.json();
         const deviceUuid = String(body.device_uuid || "").trim();
         const usesDeviceCredential = /^Device\s+/i.test(String(request.headers.get("Authorization") || ""));
+        // Bond pide explícitamente nodos temporales con la credencial de la
+        // propia Pi; el alta normal conserva su comportamiento anterior.
+        const ephemeral = usesDeviceCredential && body.ephemeral === true;
         let device = null;
 
         if (usesDeviceCredential) {
@@ -194,7 +197,7 @@ export async function ligronTailBootstrap(request, env) {
                         devices: {
                             create: {
                                 reusable: false,
-                                ephemeral: false,
+                                ephemeral,
                                 preauthorized: true,
                                 tags: [tag]
                             }
@@ -219,6 +222,7 @@ export async function ligronTailBootstrap(request, env) {
         return response({
             success: true,
             tailnet,
+            ephemeral,
             auth_key: authKey,
             expires_at: key.expires || null
         });
