@@ -406,6 +406,11 @@ export async function allocateSrtDestination(db, usuarioId, piUuid, deviceUuid, 
               AND s.source_id = ?4
               AND s.estado IN ('ARMING', 'RESERVED')
               AND s.reservado_por_uuid = ?2
+              AND NOT EXISTS (
+                  SELECT 1 FROM manual_source_switches AS ms
+                  WHERE ms.usuario_id=s.usuario_id AND ms.native_device_uuid=s.equipo_uuid
+                    AND ms.source_id=s.source_id AND ms.state IN ('STOPPING','READY','APPLYING','UNKNOWN')
+              )
               AND e.usuario_id = ?1
               AND UPPER(e.estado) = 'ONLINE'
               AND datetime(e.ultima_conexion) >= datetime('now', '-75 seconds')
@@ -436,6 +441,11 @@ export async function allocateSrtDestination(db, usuarioId, piUuid, deviceUuid, 
                   AND s.equipo_uuid = ?3
                   AND (?4 IS NULL OR s.source_id = ?4)
                   AND s.estado = 'FREE'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM manual_source_switches AS ms
+                      WHERE ms.usuario_id=s.usuario_id AND ms.native_device_uuid=s.equipo_uuid
+                        AND ms.source_id=s.source_id AND ms.state IN ('STOPPING','READY','APPLYING','UNKNOWN')
+                  )
                   AND e.usuario_id = ?1
                   AND UPPER(e.estado) = 'ONLINE'
                   AND datetime(e.ultima_conexion) >= datetime('now', '-75 seconds')
