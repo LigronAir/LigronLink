@@ -486,7 +486,10 @@ export async function releaseSrtDestination(db, usuarioId, piUuid, deviceUuid) {
             `
             UPDATE srt_destinos
             SET
-                estado = 'FREE',
+                -- La Pi sólo libera su propiedad: no puede asegurar que
+                -- Native haya dejado de recibir otra fuente en esa caja.
+                -- BUSY se conserva hasta que Native publique su estado.
+                estado = CASE WHEN estado = 'BUSY' THEN 'BUSY' ELSE 'FREE' END,
                 reservado_por_uuid = NULL,
                 ultima_actualizacion = datetime('now')
             WHERE usuario_id = ?1
