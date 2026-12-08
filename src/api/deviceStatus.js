@@ -11,7 +11,7 @@ import {
 } from "../database/devices.js";
 import { findUserByEmail } from "../database/users.js";
 import { findTargetPresence } from "../database/peerStatus.js";
-import { notifyPoolDeviceAlive, notifyPoolDeviceChanged } from "../realtime/poolEventHub.js";
+import { notifyPoolDeviceAlive, notifyPoolDeviceChanged } from "../realtime/notifyPoolEvents.js";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "https://ligronair.tv",

@@ -1,9 +1,10 @@
+import { DurableObject } from "cloudflare:workers";
+
 // Un canal persistente por Native. D1 conserva el estado; este objeto sólo
 // entrega avisos después de que ese estado haya sido confirmado.
-export class NativeControlHub {
+export class NativeControlHub extends DurableObject {
     constructor(ctx, env) {
-        this.ctx = ctx;
-        this.env = env;
+        super(ctx, env);
     }
 
     async fetch(request) {
@@ -37,13 +38,3 @@ export class NativeControlHub {
     }
 }
 
-export async function notifyNativeControl(env, nativeUuid, type, data = {}) {
-    if (!env.NATIVE_CONTROL_HUB || !nativeUuid) return;
-    try {
-        await env.NATIVE_CONTROL_HUB.getByName(String(nativeUuid)).notify({ type, data });
-    } catch (error) {
-        // El aviso es de baja latencia; la transición ya está persistida y se
-        // reconciliará al reconectar si el equipo estaba desconectado.
-        console.warn("Native control notification deferred:", error?.message || error);
-    }
-}

@@ -8,7 +8,18 @@
 // Registrar o actualizar receptores SRT de un equipo.
 // ==========================================================
 
-export async function replaceSrtDestinations(db, device, receivers) {
+export async function replaceSrtDestinations(db, device, receivers, { partial = false } = {}) {
+
+    const snapshot = await db.prepare(`
+        SELECT s.source_id, s.nombre, s.host, s.port, s.mode, s.estado,
+               s.reservado_por_uuid,
+               EXISTS (SELECT 1 FROM equipos AS pi WHERE pi.uuid=s.reservado_por_uuid
+                 AND pi.usuario_id=s.usuario_id AND UPPER(pi.estado)='ONLINE'
+                 AND datetime(pi.ultima_conexion)>=datetime('now','-75 seconds')) AS owner_live
+        FROM srt_destinos AS s WHERE s.equipo_uuid=?1 AND s.usuario_id=?2
+        ${partial ? `AND s.source_id IN (${receivers.map((_, i) => `?${i + 3}`).join(',') || 'NULL'})` : ''}
+    `).bind(device.uuid, device.usuarioId, ...(partial ? receivers.map(r => r.sourceId) : [])).all();
+    const current = new Map((snapshot.results || []).map(row => [Number(row.source_id), row]));
 
     // ======================================================
     // ### FIX
@@ -17,7 +28,7 @@ export async function replaceSrtDestinations(db, device, receivers) {
     // OFFLINE antes de actualizar los recibidos.
     // ======================================================
 
-    await db
+    if (!partial) await db
         .prepare(
             `
             UPDATE srt_destinos
@@ -42,18 +53,35 @@ export async function replaceSrtDestinations(db, device, receivers) {
                 ultima_actualizacion = datetime('now')
             WHERE equipo_uuid = ?1
               AND usuario_id = ?2
+              AND ${receivers.length ? `source_id NOT IN (${receivers.map((_, i) => `?${i + 4}`).join(',')})` : '1=1'}
             `
         )
         .bind(
             device.uuid,
             device.usuarioId,
-            receivers.some((receiver) => receiver.estado !== 'OFFLINE') ? 'FREE' : 'OFFLINE'
+            receivers.some((receiver) => receiver.estado !== 'OFFLINE') ? 'FREE' : 'OFFLINE',
+            ...receivers.map(receiver => receiver.sourceId)
         )
         .run();
 
     const guardados = [];
 
     for (const receiver of receivers) {
+
+        const row = current.get(Number(receiver.sourceId));
+        const state = String(row?.estado || '').toUpperCase();
+        const requested = String(receiver.estado || '').toUpperCase();
+        const ownerStale = Boolean(row?.reservado_por_uuid) && !Number(row.owner_live);
+        const stateMatches = state === requested ||
+            (Number(row?.owner_live) && ['RESERVED', 'ARMING'].includes(state) && requested === 'FREE');
+        const unchanged = row && !ownerStale && stateMatches &&
+            String(row.nombre) === String(receiver.nombre) && String(row.host) === String(receiver.host) &&
+            Number(row.port) === Number(receiver.port) && String(row.mode) === String(receiver.mode);
+        if (unchanged) {
+            guardados.push({ source_id: receiver.sourceId, name: receiver.nombre, host: receiver.host,
+                port: receiver.port, mode: receiver.mode, state: receiver.estado });
+            continue;
+        }
 
         await db
             .prepare(

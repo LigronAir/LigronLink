@@ -14,6 +14,7 @@ import {
 } from "../database/srtDestinations.js";
 import { findLinkedPiStatuses } from "../database/peerStatus.js";
 import { findRelaySessionsForNative, relayConfiguration } from "./ligronRelay.js";
+import { notifyPoolDeviceChanged } from "../realtime/notifyPoolEvents.js";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "https://ligronair.tv",
@@ -129,6 +130,7 @@ export async function srtReceivers(request, env) {
             Array.isArray(body.receivers)
                 ? body.receivers
                 : null;
+        const partial = body.snapshot_mode === "partial";
 
         const networkCapabilities =
             body.network_capabilities && typeof body.network_capabilities === "object"
@@ -186,7 +188,7 @@ export async function srtReceivers(request, env) {
 
         const heartbeatSnapshot = heartbeatSignature(
             receivers,
-            networkCapabilities
+            { ...networkCapabilities, snapshot_mode: partial ? "partial" : "full" }
         );
         const cachedHeartbeat = cachedReceiverHeartbeat(
             email,
@@ -471,7 +473,7 @@ export async function srtReceivers(request, env) {
             usuarioId: usuario.id
         };
 
-        const unchanged = await hasSameSrtReceiverSnapshot(
+        const unchanged = !partial && await hasSameSrtReceiverSnapshot(
             env.DB,
             snapshotDevice,
             normalizados
@@ -486,7 +488,18 @@ export async function srtReceivers(request, env) {
                 mode: receiver.mode,
                 state: receiver.estado
             }))
-            : await replaceSrtDestinations(env.DB, snapshotDevice, normalizados);
+            : normalizados.length || !partial
+                ? await replaceSrtDestinations(env.DB, snapshotDevice, normalizados, { partial })
+                : [];
+
+        // Los pulsos vacíos no generan avisos ni lecturas adicionales del Pool.
+        // La publicación parcial de Native contiene únicamente vías cambiadas.
+        if (!unchanged && (!partial || normalizados.length)) {
+            await notifyPoolDeviceChanged(env, usuario.id, {
+                device_uuid: device.uuid,
+                signature: JSON.stringify({ partial, receivers: normalizados })
+            });
+        }
 
         await touchDevicePresence(
             env.DB,
@@ -536,6 +549,7 @@ export async function srtReceivers(request, env) {
                 count: guardados.length,
                 network_status_available: networkStatusAvailable,
                 snapshot_changed: !unchanged,
+                supports_receiver_partial: true,
                 linked_pis: await findLinkedPiStatuses(env.DB, usuario.id, device.uuid),
                 // Native receives this response reliably on every snapshot.
                 // Carry the control-plane request in the same authenticated

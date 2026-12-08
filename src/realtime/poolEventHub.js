@@ -1,8 +1,10 @@
+import { DurableObject } from "cloudflare:workers";
+
 // Avisos de presencia para Pool. D1 sigue siendo la fuente de verdad; este
 // objeto sólo despierta las pestañas tras una transición ya persistida.
-export class PoolEventHub {
-    constructor(ctx) {
-        this.ctx = ctx;
+export class PoolEventHub extends DurableObject {
+    constructor(ctx, env) {
+        super(ctx, env);
         ctx.blockConcurrencyWhile(async () => {
             ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS pool_device_signatures (device_uuid TEXT PRIMARY KEY, signature TEXT NOT NULL);`);
         });
@@ -66,22 +68,3 @@ export class PoolEventHub {
     }
 }
 
-export async function notifyPoolDeviceChanged(env, accountId, event) {
-    if (!env.POOL_EVENT_HUB || !accountId) return;
-    try {
-        await env.POOL_EVENT_HUB.getByName(`account:${accountId}`).notify(event);
-    } catch (error) {
-        // La presencia está confirmada en D1 aunque el aviso llegue tarde;
-        // Pool se reconcilia al abrirse y en su ciclo económico de 120 s.
-        console.warn("Pool presence notification deferred:", error?.message || error);
-    }
-}
-
-export async function notifyPoolDeviceAlive(env, accountId, deviceUuid) {
-    if (!env.POOL_EVENT_HUB || !accountId || !deviceUuid) return;
-    try {
-        await env.POOL_EVENT_HUB.getByName(`account:${accountId}`).heartbeat(deviceUuid);
-    } catch (error) {
-        console.warn("Pool heartbeat notification deferred:", error?.message || error);
-    }
-}

@@ -5,7 +5,7 @@
 // ==========================================================
 
 import { findDeviceByUuid, setDeviceStatus } from "../database/devices.js";
-import { notifyPoolDeviceChanged } from "../realtime/poolEventHub.js";
+import { notifyPoolDeviceChanged } from "../realtime/notifyPoolEvents.js";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "https://ligronair.tv",

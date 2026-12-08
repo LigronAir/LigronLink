@@ -1,6 +1,6 @@
 import { requireUserSession } from "../security/sessions.js";
 import { THUMBNAIL_POLICY } from "../thumbnails/policy.js";
-import { notifyNativeControl } from "../realtime/nativeControlHub.js";
+import { notifyNativeControl } from "../realtime/notifyNativeControl.js";
 
 const headers = {
     "Access-Control-Allow-Origin": "https://ligronair.tv",

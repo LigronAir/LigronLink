@@ -1,7 +1,7 @@
 // ### FIX — NATIVE-OWNED CONNECTION ORCHESTRATION
 import { findDeviceByUuid } from "../database/devices.js";
 import { findUserByEmail } from "../database/users.js";
-import { notifyNativeControl } from "../realtime/nativeControlHub.js";
+import { notifyNativeControl } from "../realtime/notifyNativeControl.js";
 
 const headers = { "Access-Control-Allow-Origin": "https://ligronair.tv", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
 
