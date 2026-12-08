@@ -4,9 +4,9 @@ export const THUMBNAIL_POLICY = Object.freeze({
     maxBytes: 16 * 1024,
     maxTargetsPerRefresh: 10,
     maxSnapshotsPerOrigin: 3,
-    // Una sesión Pool visible puede pedir una fotografía cada dos minutos.
+    // Una sesión Pool visible puede pedir una fotografía cada 90 segundos.
     // El límite es de cuenta, así que dos pestañas no duplican capturas.
-    minRefreshIntervalMs: 120_000,
+    minRefreshIntervalMs: 90_000,
     requestLifetimeMs: 30_000,
     // Techo conservador frente al Free tier de R2 (1M/10M): protege la
     // cuota compartida con producción y se puede ajustar por entorno.
