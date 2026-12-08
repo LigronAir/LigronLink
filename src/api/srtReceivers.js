@@ -14,7 +14,7 @@ import {
 } from "../database/srtDestinations.js";
 import { findLinkedPiStatuses } from "../database/peerStatus.js";
 import { findRelaySessionsForNative, relayConfiguration } from "./ligronRelay.js";
-import { notifyPoolDeviceChanged } from "../realtime/notifyPoolEvents.js";
+import { notifyPoolDeviceAlive, notifyPoolDeviceChanged } from "../realtime/notifyPoolEvents.js";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "https://ligronair.tv",
@@ -492,20 +492,21 @@ export async function srtReceivers(request, env) {
                 ? await replaceSrtDestinations(env.DB, snapshotDevice, normalizados, { partial })
                 : [];
 
-        // Los pulsos vacíos no generan avisos ni lecturas adicionales del Pool.
-        // La publicación parcial de Native contiene únicamente vías cambiadas.
+        await touchDevicePresence(
+            env.DB,
+            device.uuid,
+            usuario.id
+        );
+
+        // El pulso actualiza la presencia de las pestañas conectadas sin
+        // pedir otra fotografía de las 50 vías ni generar lecturas D1 en Pool.
+        await notifyPoolDeviceAlive(env, usuario.id, device.uuid);
         if (!unchanged && (!partial || normalizados.length)) {
             await notifyPoolDeviceChanged(env, usuario.id, {
                 device_uuid: device.uuid,
                 signature: JSON.stringify({ partial, receivers: normalizados })
             });
         }
-
-        await touchDevicePresence(
-            env.DB,
-            device.uuid,
-            usuario.id
-        );
 
         // Native renueva esta fotografía con su heartbeat de listeners. Así
         // Link puede comparar Pi y Native sin que el operador abra Tailscale.
