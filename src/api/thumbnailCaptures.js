@@ -159,7 +159,10 @@ async function handle(request, env, action, id) {
     async function current() {
         const row = await load();
         if (!row) reject(404, "Capture not found");
-        if (row.deadline_at <= Date.now()) reject(image ? 404 : 409, "Capture expired");
+        const expires = image && row.state === "READY"
+            ? Number(row.ready_at_ms || row.received_at_ms || 0) + policy.minRefreshIntervalMs
+            : row.deadline_at;
+        if (expires <= Date.now()) reject(image ? 404 : 409, "Capture expired");
         if (!row.valid && ["PENDING", "READY"].includes(row.state)) {
             await update("state='INVALIDATED',failure_code='ASSIGNMENT_CHANGED',failed_at_ms=?3", `c.state IN ('PENDING','READY') AND NOT ${assignment}`, Date.now());
             reject(409, "Assignment changed");

@@ -37,7 +37,7 @@ import { poolEvents } from "./api/poolEvents.js";
 export { NativeControlHub } from "./realtime/nativeControlHub.js";
 export { PoolEventHub } from "./realtime/poolEventHub.js";
 import { captureEndpoint } from "./api/thumbnailCaptures.js";
-import { thumbnailRequests } from "./api/thumbnailRequests.js";
+import { latestThumbnails, thumbnailRequests } from "./api/thumbnailRequests.js";
 export { ThumbnailHub } from "./thumbnails/ThumbnailHub.js";
 
 const thumbnailRequestsPath = "/api/v1/thumbnails/requests";
@@ -71,6 +71,10 @@ export default {
 
         if (request.method === "POST" && url.pathname === thumbnailRequestsPath) {
             return await thumbnailRequests(request, env);
+        }
+
+        if (request.method === "POST" && url.pathname === "/api/v1/thumbnails/latest") {
+            return await latestThumbnails(request, env);
         }
 
         if (url.pathname === "/api/v1/pool/events") {

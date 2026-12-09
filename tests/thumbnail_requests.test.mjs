@@ -79,8 +79,26 @@ async function fixture(t) {
             method, headers, body,
         }), env);
     }
-    return { call, env, sqlite, other };
+    return { call, env, sqlite, other, owner };
 }
+
+test("recent captures can be shared only within the account and current assignment", async t => {
+    const { call, env, sqlite, owner, other } = await fixture(t);
+    const created = await (await call("POST", { targets: [pi(), box()] })).json();
+    sqlite.prepare("UPDATE thumbnail_captures SET state='READY',ready_at_ms=?,received_at_ms=?").run(Date.now(), Date.now());
+    const latest = (token, targets) => worker.fetch(new Request("https://api.ligronair.tv/api/v1/thumbnails/latest", {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ targets })
+    }), env);
+    const shared = await (await latest(owner, [pi(), box()])).json();
+    assert.equal(shared.captures.length, 2);
+    assert.deepEqual(new Set(shared.captures.map(c => c.capture_id)), new Set(created.captures.map(c => c.capture_id)));
+    assert.equal((await (await latest(other, [pi(), box()])).json()).captures.length, 0);
+    sqlite.exec("UPDATE srt_destinos SET estado='FREE' WHERE equipo_uuid='native' AND source_id=1");
+    assert.equal((await (await latest(owner, [box()])).json()).captures.length, 0);
+    sqlite.prepare("UPDATE thumbnail_captures SET ready_at_ms=?").run(Date.now() - THUMBNAIL_POLICY.minRefreshIntervalMs - 1);
+    assert.equal((await (await latest(owner, [pi()])).json()).captures.length, 0);
+});
 
 test("thumbnail routes respect the feature flag and require an active Bearer session", async t => {
     const { call, env, sqlite } = await fixture(t);

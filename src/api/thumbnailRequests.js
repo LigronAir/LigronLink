@@ -243,9 +243,10 @@ async function readBatch(db, userId, batchId) {
         `).bind(userId, batchId),
         db.prepare(`
             UPDATE thumbnail_captures SET state = 'EXPIRED'
-            WHERE batch_id = ?2 AND state IN ('PENDING','READY') AND deadline_at <= ?3
+            WHERE batch_id = ?2 AND ((state='PENDING' AND deadline_at <= ?3)
+              OR (state='READY' AND COALESCE(ready_at_ms,received_at_ms,0) + ?4 <= ?3))
               AND EXISTS (SELECT 1 FROM thumbnail_requests WHERE usuario_id = ?1 AND batch_id = ?2)
-        `).bind(userId, batchId, Date.now()),
+        `).bind(userId, batchId, Date.now(), THUMBNAIL_POLICY.minRefreshIntervalMs),
         db.prepare(`
             SELECT capture.capture_id, capture.producer, capture.producer_device_uuid,
                    capture.source_id, capture.source_device_uuid, capture.state,
@@ -274,6 +275,41 @@ async function readBatch(db, userId, batchId) {
     if (states.size === 1) batch.status = batch.captures[0].state;
     else if (!states.has("PENDING")) batch.status = "COMPLETE";
     return Response.json(batch, { headers });
+}
+
+// Reuse an account's recent captures across Pool clients without producing
+// another image. The image endpoint repeats account and assignment checks.
+export async function latestThumbnails(request, env) {
+    if (![true, "true"].includes(env.THUMBNAILS_ENABLED)) return fail(503, "Thumbnails disabled");
+    const user = await requireUserSession(request, env.DB);
+    if (!user) return fail(401, "Authentication required");
+    const targets = await readTargets(request);
+    if (!targets) return fail(400, "Invalid targets");
+    const now = Date.now();
+    const rows = await env.DB.batch(targets.map(target => env.DB.prepare(`
+        SELECT c.capture_id, c.state, c.producer, c.producer_device_uuid, c.source_id,
+               c.source_device_uuid, c.captured_at_ms, c.received_at_ms
+        FROM thumbnail_request_targets t
+        JOIN thumbnail_requests r ON r.batch_id=t.batch_id
+        JOIN thumbnail_captures c ON c.capture_id=t.capture_id
+        JOIN equipos e ON e.uuid=c.producer_device_uuid AND e.usuario_id=r.usuario_id
+        WHERE r.usuario_id=?1 AND t.kind=?2 AND t.device_uuid=?3
+          AND COALESCE(t.source_id,-1)=?4 AND upper(e.estado) IN ('ONLINE','BUSY')
+          AND ((c.state='PENDING' AND c.deadline_at>?5) OR
+               (c.state='READY' AND COALESCE(c.ready_at_ms,c.received_at_ms,0)>?6))
+          AND (c.producer='pi_preview' OR (c.producer='native_box' AND EXISTS (
+            SELECT 1 FROM srt_destinos d WHERE d.usuario_id=r.usuario_id
+             AND d.equipo_uuid=c.producer_device_uuid AND d.source_id=c.source_id
+             AND d.estado='BUSY' AND d.reservado_por_uuid IS c.source_device_uuid)))
+        ORDER BY r.created_at_ms DESC LIMIT 1
+    `).bind(user.id, target.kind, target.device_uuid, target.source_id ?? -1,
+        now, now - THUMBNAIL_POLICY.minRefreshIntervalMs)));
+    const mapped = [], captures = [];
+    targets.forEach((target, index) => {
+        const capture = rows[index].results[0];
+        if (capture) { mapped.push({ ...target, capture_id: capture.capture_id }); captures.push(capture); }
+    });
+    return Response.json({ targets: mapped, captures }, { headers });
 }
 
 export async function thumbnailRequests(request, env, batchId) {
