@@ -354,6 +354,10 @@ export async function devicesGet(request, env) {
 
                 success: true,
 
+                // Permite que Pool calcule la edad con el reloj de Link sin
+                // depender de que el ordenador del operador esté sincronizado.
+                server_time_ms: presenceNow,
+
                 devices,
                 route_plans: routePlans
 
