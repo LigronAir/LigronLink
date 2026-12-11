@@ -523,7 +523,8 @@ export async function srtReceivers(request, env) {
             UPDATE srt_destinos
             SET estado='FREE', reservado_por_uuid=NULL,
                 ultima_actualizacion=datetime('now')
-            WHERE equipo_uuid=?1 AND usuario_id=?2 AND (
+            WHERE equipo_uuid=?1 AND usuario_id=?2
+              AND estado IN ('ARMING','RESERVED') AND (
                 (estado='ARMING' AND datetime(ultima_actualizacion)<=datetime('now','-60 seconds'))
                 OR (
                     estado='RESERVED' AND NOT EXISTS (

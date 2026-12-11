@@ -1,2 +1,6 @@
 # Dependencias instaladas localmente; se recrean con npm.
 node_modules/
+
+# Archivos temporales generados por Python y pytest.
+__pycache__/
+*.py[cod]

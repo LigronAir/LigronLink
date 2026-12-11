@@ -38,5 +38,13 @@ class PeerStatusTest(unittest.TestCase):
     def test_target_offline(self):
         self.db.execute("UPDATE equipos SET estado='OFFLINE' WHERE uuid='native'")
         self.assertEqual(self.db.execute(TARGET_SQL,(1,'native','')).fetchone()['control_state'],'PEER_OFFLINE')
+    def test_partial_index_preserves_results_and_is_used(self):
+        before = [tuple(row) for row in self.db.execute(RESERVED_SQL, (1, 'native'))]
+        migration = pathlib.Path(__file__).parents[1] / 'migrations/0007_srt_active_lookup.sql'
+        self.db.executescript(migration.read_text(encoding='utf-8-sig'))
+        after = [tuple(row) for row in self.db.execute(RESERVED_SQL, (1, 'native'))]
+        plan = list(self.db.execute('EXPLAIN QUERY PLAN ' + RESERVED_SQL, (1, 'native')))
+        self.assertEqual(before, after)
+        self.assertIn('idx_srt_active_native', ' '.join(str(tuple(row)) for row in plan))
 
 if __name__ == '__main__': unittest.main()

@@ -14,10 +14,7 @@ import { buildRoutePlan, publicRoutePlan } from "./routePlanner.js";
 import { relayConfiguration } from "./ligronRelay.js";
 
 // ### FIX
-import {
-    findSrtReceiverSummaryByUser,
-    findSrtReceiversByUser
-} from "../database/srtDestinations.js";
+import { findSrtReceiversByUser } from "../database/srtDestinations.js";
 
 const corsHeaders = {
     "Access-Control-Allow-Origin": "https://ligronair.tv",
@@ -64,17 +61,15 @@ function isDevicePresent(device, now = Date.now()) {
         now - lastSeen <= PRESENCE_WINDOW_MS;
 }
 
-function summarizeReceivers(receivers, fallback) {
-    if (!Array.isArray(receivers) || receivers.length === 0) {
-        return fallback;
-    }
+export function summarizeReceivers(receivers) {
+    receivers = Array.isArray(receivers) ? receivers : [];
     const totals = {
         total: receivers.length,
         free: 0,
         busy: 0,
         reserved: 0,
         offline: 0,
-        last_update: fallback?.last_update || null
+        last_update: null
     };
     for (const receiver of receivers) {
         const state = String(receiver.state || "OFFLINE").toUpperCase();
@@ -82,6 +77,8 @@ function summarizeReceivers(receivers, fallback) {
         else if (state === "BUSY") totals.busy += 1;
         else if (state === "RESERVED") totals.reserved += 1;
         else totals.offline += 1;
+        if (receiver.last_update && (!totals.last_update || receiver.last_update > totals.last_update))
+            totals.last_update = receiver.last_update;
     }
     return totals;
 }
@@ -117,16 +114,6 @@ export async function devicesGet(request, env) {
 
         const devicesRaw =
             await findDevicesByUser(
-                env.DB,
-                usuario.id
-            );
-
-        // ### FIX
-        // Añadir estado agregado de receptores SRT para que la web
-        // pueda visualizar disponibilidad real de Native sin pedir
-        // al operador que entre en LigronPi.
-        const srtRows =
-            await findSrtReceiverSummaryByUser(
                 env.DB,
                 usuario.id
             );
@@ -249,21 +236,6 @@ export async function devicesGet(request, env) {
             }];
         }));
 
-        const srtByDevice =
-            new Map(
-                srtRows.map((row) => [
-                    row.equipo_uuid,
-                    {
-                        total: Number(row.total || 0),
-                        free: Number(row.free || 0),
-                        busy: Number(row.busy || 0),
-                        reserved: Number(row.reserved || 0),
-                        offline: Number(row.offline || 0),
-                        last_update: row.last_update || null
-                    }
-                ])
-            );
-
         const presenceNow = Date.now();
         const devices =
             devicesRaw.map((device) => {
@@ -285,14 +257,6 @@ export async function devicesGet(request, env) {
                         state: "OFFLINE"
                     }))
                     : rawReceivers;
-                const rawSummary = srtByDevice.get(device.uuid) || {
-                    total: 0,
-                    free: 0,
-                    busy: 0,
-                    reserved: 0,
-                    offline: 0,
-                    last_update: null
-                };
                 const publishedNetwork = networkByDevice.get(device.uuid);
                 const networkStatus = publishedNetwork
                     ? {
@@ -313,7 +277,7 @@ export async function devicesGet(request, env) {
                 estado: present ? "ONLINE" : "OFFLINE",
                 control_state: present ? "ONLINE" : "OFFLINE",
                 srt_receivers:
-                    summarizeReceivers(receivers, rawSummary),
+                    summarizeReceivers(receivers),
                 srt_receiver_list:
                     receivers,
                 network_status: networkStatus,
