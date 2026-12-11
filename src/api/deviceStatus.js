@@ -10,6 +10,7 @@ import {
     updateDeviceRuntimeStatus
 } from "../database/devices.js";
 import { findUserByEmail } from "../database/users.js";
+import { requireDeviceCredential } from "../security/deviceCredentials.js";
 import { findTargetPresence } from "../database/peerStatus.js";
 import { notifyPoolDeviceAlive, notifyPoolDeviceChanged } from "../realtime/notifyPoolEvents.js";
 
@@ -18,6 +19,18 @@ const corsHeaders = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type"
 };
+
+// Actualiza sólo el alias propio de una Pi autenticada y sólo si cambia.
+export async function syncPiAlias(request, db, device, userId, value) {
+    const alias = typeof value === "string" ? value.trim() : "";
+    if (!String(device?.tipo || "").toLowerCase().includes("ligronpi") ||
+        !alias || alias.length > 80 || /[\x00-\x1f\x7f]/.test(alias) || alias === device.alias) return false;
+    if (!await requireDeviceCredential(request, db, device.uuid)) return false;
+    await db.prepare("UPDATE equipos SET alias=?1 WHERE uuid=?2 AND usuario_id=?3 AND alias IS NOT ?1")
+        .bind(alias, device.uuid, userId).run();
+    device.alias = alias;
+    return true;
+}
 
 const VALID_STATES = [
     "OFFLINE",
@@ -293,6 +306,8 @@ export async function deviceStatus(request, env) {
 
         }
 
+        await syncPiAlias(request, env.DB, device, usuario.id, body.alias);
+
         const runtimeState =
             String(body.runtime_state || body.state || "OFFLINE")
                 .trim()
@@ -426,6 +441,7 @@ export async function deviceStatus(request, env) {
         await notifyPoolDeviceChanged(env, usuario.id, {
             device_uuid: device.uuid,
             signature: JSON.stringify({
+                alias: device.alias,
                 runtime_state: runtimeState,
                 streaming: Boolean(body.streaming),
                 signal_available: Boolean(body.signal_available),
